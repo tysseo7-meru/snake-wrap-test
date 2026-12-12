@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Snake Wrap Test</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#17554e;font-family:sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-  #cv{position:fixed;inset:0}
+  html,body{margin:0;height:100%;overflow:hidden;touch-action:none;overscroll-behavior:none;background:#17554e;font-family:sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #cv{position:fixed;inset:0;touch-action:none}
   #hud{position:fixed;top:10px;left:10px;color:#fff;background:rgba(10,30,40,.55);padding:8px 14px;border-radius:999px;font-size:15px;z-index:5}
   #boost{position:fixed;right:18px;bottom:26px;width:92px;height:92px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(60,90,180,.45);color:#fff;font-size:16px;z-index:5}
   #over{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(6,9,20,.75);color:#fff;z-index:6}
@@ -51,7 +51,7 @@ for (let i=0;i<2600;i++) orbs.push({x: Math.random()*S, y: Math.random()*S, r: 3
 let mouse = null, boosting = false, joy = null;
 cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse') mouse = {x:e.clientX, y:e.clientY};
-  else if (!joy) joy = {id:e.pointerId, ox:e.clientX, oy:e.clientY, x:e.clientX, y:e.clientY};
+  else if (!joy){ joy = {id:e.pointerId, ox:e.clientX, oy:e.clientY, x:e.clientX, y:e.clientY}; try{ cv.setPointerCapture(e.pointerId); }catch(_){} }
 });
 cv.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse'){ mouse = {x:e.clientX, y:e.clientY}; return; }
