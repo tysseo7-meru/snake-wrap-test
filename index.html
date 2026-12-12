@@ -108,7 +108,7 @@ function step(now){
       if (mouse) s.targetAng = Math.atan2(mouse.y - H/2, mouse.x - W/2);
       s.boost = boosting;
     } else aiThink(s, dt);
-    turnToward(s, s.targetAng, dt * (s.boost ? 2.6 : 3.4));
+    turnToward(s, s.targetAng, dt * 5.7);
     const sp = (s.boost && s.score > 14 ? 4.35 : 2.35) * 60 * dt;
     if (s.boost && s.score > 14) s.score = Math.max(12, s.score - dt*6);
     s.x = wrap(s.x + Math.cos(s.ang)*sp);
