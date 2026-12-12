@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Snake Wrap Test</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#17554e;font-family:sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #cv{position:fixed;inset:0}
+  #hud{position:fixed;top:10px;left:10px;color:#fff;background:rgba(10,30,40,.55);padding:8px 14px;border-radius:999px;font-size:15px;z-index:5}
+  #boost{position:fixed;right:18px;bottom:26px;width:92px;height:92px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(60,90,180,.45);color:#fff;font-size:16px;z-index:5}
+  #over{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(6,9,20,.75);color:#fff;z-index:6}
+  #over button{font-size:18px;padding:10px 28px;border-radius:999px;border:0;background:#2f7de1;color:#fff}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud">長さ <b id="len">12</b>　四角・上下左右つながり テスト</div>
+<button id="boost">ブースト</button>
+<div id="over"><h1>ゲームオーバー</h1><p id="cause"></p><button onclick="location.reload()">もう一度</button></div>
+<script>
+const S = 4400;                 // square world side (same as arena diameter)
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let W, H, DPR;
+function resize(){ DPR = Math.min(2, devicePixelRatio||1); W = innerWidth; H = innerHeight;
+  cv.width = W*DPR; cv.height = H*DPR; cv.style.width = W+'px'; cv.style.height = H+'px'; }
+addEventListener('resize', resize); resize();
+
+const wrap = v => ((v % S) + S) % S;
+// shortest signed delta on the wrapped world, in [-S/2, S/2)
+const wd = d => ((d + S/2) % S + S) % S - S/2;
+const radiusOf = s => 5.5 + Math.sqrt(s.score) * 0.75;
+const COLORS = ['#ffd75e','#ff7eb6','#7ee787','#79b8ff','#ffa657','#d2a8ff','#56d4dd','#ff9e64','#a5d6a7','#f48fb1'];
+
+function makeSnake(name, color, isPlayer){
+  const s = { name, color, isPlayer, x: Math.random()*S, y: Math.random()*S,
+    ang: Math.random()*6.28, targetAng: 0, score: isPlayer ? 12 : 14 + Math.random()*50,
+    pts: [], alive: true, boost: false, think: 0 };
+  s.targetAng = s.ang;
+  for (let i=0;i<40;i++) s.pts.push({x: wrap(s.x - Math.cos(s.ang)*i*7), y: wrap(s.y - Math.sin(s.ang)*i*7)});
+  return s;
+}
+const player = makeSnake('あなた', '#ffffff', true);
+const snakes = [player];
+for (let i=0;i<19;i++) snakes.push(makeSnake('AI'+(i+1), COLORS[i%COLORS.length], false));
+
+const orbs = [];
+for (let i=0;i<2600;i++) orbs.push({x: Math.random()*S, y: Math.random()*S, r: 3+Math.random()*4,
+  color: COLORS[(Math.random()*COLORS.length)|0]});
+
+let mouse = null, boosting = false;
+addEventListener('pointermove', e => { mouse = {x:e.clientX, y:e.clientY}; });
+addEventListener('pointerdown', e => { if (e.target.id !== 'boost') mouse = {x:e.clientX, y:e.clientY}; });
+const bb = document.getElementById('boost');
+bb.addEventListener('pointerdown', e => { boosting = true; e.preventDefault(); });
+addEventListener('pointerup', () => boosting = false);
+addEventListener('keydown', e => { if (e.code === 'Space') boosting = true; });
+addEventListener('keyup', e => { if (e.code === 'Space') boosting = false; });
+
+function turnToward(s, want, maxTurn){
+  let d = ((want - s.ang + Math.PI*3) % (Math.PI*2)) - Math.PI;
+  s.ang += Math.max(-maxTurn, Math.min(maxTurn, d));
+}
+function aiThink(s, dt){
+  s.think -= dt;
+  if (s.think > 0) return;
+  s.think = 0.25 + Math.random()*0.4;
+  // seek nearest orb (wrapped distance), wander a bit, avoid bodies ahead
+  let best = null, bd = 1e18;
+  for (let i=0;i<60;i++){
+    const o = orbs[(Math.random()*orbs.length)|0];
+    const dx = wd(o.x - s.x), dy = wd(o.y - s.y), d = dx*dx + dy*dy;
+    if (d < bd){ bd = d; best = Math.atan2(dy, dx); }
+  }
+  s.targetAng = best + (Math.random()-0.5)*0.7;
+  const hx = wrap(s.x + Math.cos(s.ang)*90), hy = wrap(s.y + Math.sin(s.ang)*90);
+  for (const o of snakes){
+    if (o === s || !o.alive) continue;
+    for (let i=0;i<o.pts.length;i+=6){
+      const dx = wd(o.pts[i].x - hx), dy = wd(o.pts[i].y - hy);
+      if (dx*dx + dy*dy < 70*70){ s.targetAng = s.ang + (Math.random()<0.5 ? 1.2 : -1.2); s.boost = true; return; }
+    }
+  }
+  s.boost = Math.random() < 0.08;
+}
+function kill(s, by){
+  s.alive = false;
+  const n = Math.min(120, 20 + (s.score/8|0));
+  for (let i=0;i<n;i++){
+    const p = s.pts[(Math.random()*s.pts.length)|0] || s;
+    orbs.push({x: wrap(p.x+(Math.random()-0.5)*40), y: wrap(p.y+(Math.random()-0.5)*40),
+      r: 5+Math.random()*5, color: s.color});
+  }
+  if (s.isPlayer){
+    document.getElementById('cause').textContent = '死因：' + by + ' の体に当たった（長さ ' + Math.floor(s.score) + '）';
+    document.getElementById('over').style.display = 'flex';
+  } else {
+    setTimeout(() => { const ns = makeSnake(s.name, s.color, false);
+      Object.assign(s, ns); }, 2500);
+  }
+}
+let last = performance.now();
+function step(now){
+  const dt = Math.min(0.05, (now-last)/1000); last = now;
+  for (const s of snakes){
+    if (!s.alive) continue;
+    if (s.isPlayer){
+      if (mouse) s.targetAng = Math.atan2(mouse.y - H/2, mouse.x - W/2);
+      s.boost = boosting;
+    } else aiThink(s, dt);
+    turnToward(s, s.targetAng, dt * (s.boost ? 2.6 : 3.4));
+    const sp = (s.boost && s.score > 14 ? 4.35 : 2.35) * 60 * dt;
+    if (s.boost && s.score > 14) s.score = Math.max(12, s.score - dt*6);
+    s.x = wrap(s.x + Math.cos(s.ang)*sp);
+    s.y = wrap(s.y + Math.sin(s.ang)*sp);
+    const head = s.pts[0];
+    if (Math.hypot(wd(s.x-head.x), wd(s.y-head.y)) >= 7) s.pts.unshift({x:s.x, y:s.y});
+    const maxPts = Math.min(840, 30 + s.score*2);
+    while (s.pts.length > maxPts) s.pts.pop();
+    // eat orbs
+    const r = radiusOf(s);
+    for (let i=orbs.length-1;i>=0;i--){
+      const o = orbs[i], dx = wd(o.x-s.x), dy = wd(o.y-s.y);
+      if (dx*dx+dy*dy < (r+o.r)*(r+o.r)){
+        s.score += o.r*0.35;
+        orbs[i] = {x: Math.random()*S, y: Math.random()*S, r: 3+Math.random()*4,
+          color: COLORS[(Math.random()*COLORS.length)|0]};
+      }
+    }
+  }
+  // collisions (wrapped distance to other bodies)
+  for (const s of snakes){
+    if (!s.alive) continue;
+    for (const o of snakes){
+      if (o === s || !o.alive) continue;
+      const rr = radiusOf(o) * 0.92;
+      let hit = false;
+      for (let i=2;i<o.pts.length;i+=2){
+        const dx = wd(o.pts[i].x - s.x), dy = wd(o.pts[i].y - s.y);
+        if (dx*dx + dy*dy < rr*rr){ hit = true; break; }
+      }
+      if (hit){ kill(s, o.name); break; }
+    }
+  }
+  draw();
+  document.getElementById('len').textContent = Math.floor(player.score);
+  requestAnimationFrame(step);
+}
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const zoom = Math.max(0.72, Math.min(1.05, 76/(radiusOf(player)*2+40)));
+  ctx.fillStyle = '#8cd0c0'; ctx.fillRect(0,0,W,H);
+  // faint grid, wrapped
+  ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = 1;
+  const gs = 220*zoom, ox = (W/2 - player.x*zoom) % gs, oy = (H/2 - player.y*zoom) % gs;
+  ctx.beginPath();
+  for (let x=ox;x<W;x+=gs){ ctx.moveTo(x,0); ctx.lineTo(x,H); }
+  for (let y=oy;y<H;y+=gs){ ctx.moveTo(0,y); ctx.lineTo(W,y); }
+  ctx.stroke();
+  const sx = wx => W/2 + wd(wx - player.x)*zoom;
+  const sy = wy => H/2 + wd(wy - player.y)*zoom;
+  for (const o of orbs){
+    const x = sx(o.x), y = sy(o.y);
+    if (x<-20||x>W+20||y<-20||y>H+20) continue;
+    ctx.beginPath(); ctx.arc(x,y,o.r*zoom,0,6.29); ctx.fillStyle=o.color; ctx.fill();
+  }
+  const sorted = [...snakes].filter(s=>s.alive).sort((a,b)=>radiusOf(a)-radiusOf(b));
+  for (const s of sorted){
+    const r = radiusOf(s)*zoom;
+    // body beads tail -> head; wrapped delta puts seam-crossing parts on the right side
+    for (let i=s.pts.length-1;i>=0;i-=2){
+      const x = sx(s.pts[i].x), y = sy(s.pts[i].y);
+      if (x<-60||x>W+60||y<-60||y>H+60) continue;
+      const taper = 0.35 + 0.65*Math.min(1,(s.pts.length-i)/(s.pts.length*0.25+1));
+      ctx.beginPath(); ctx.arc(x,y,r*taper,0,6.29); ctx.fillStyle=s.color; ctx.fill();
+      ctx.strokeStyle='rgba(0,0,0,0.18)'; ctx.lineWidth=1; ctx.stroke();
+    }
+    const hx = sx(s.x), hy = sy(s.y);
+    ctx.beginPath(); ctx.arc(hx,hy,r,0,6.29); ctx.fillStyle=s.color; ctx.fill();
+    const ex = hx + Math.cos(s.ang)*r*0.45, ey = hy + Math.sin(s.ang)*r*0.45;
+    ctx.beginPath(); ctx.arc(ex,ey,Math.max(2.5,r*0.22),0,6.29); ctx.fillStyle='#fff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(ex+Math.cos(s.ang)*2,ey+Math.sin(s.ang)*2,Math.max(1.4,r*0.11),0,6.29);
+    ctx.fillStyle='#14181f'; ctx.fill();
+    ctx.fillStyle = s.isPlayer ? '#ffd75e' : 'rgba(20,30,50,0.75)';
+    ctx.font = '12px sans-serif'; ctx.textAlign='center';
+    ctx.fillText(s.name, hx, hy - r - 6);
+  }
+  // scope: square world
+  const R=76, cx=R+14, cy=H-R-88, k=(R*2)/S;
+  ctx.save();
+  ctx.fillStyle='rgba(10,40,36,0.55)'; ctx.fillRect(cx-R,cy-R,R*2,R*2);
+  ctx.strokeStyle='rgba(240,255,250,0.75)'; ctx.lineWidth=2; ctx.strokeRect(cx-R,cy-R,R*2,R*2);
+  ctx.beginPath(); ctx.rect(cx-R,cy-R,R*2,R*2); ctx.clip();
+  for (const s of snakes){
+    if (!s.alive) continue;
+    ctx.beginPath();
+    let pen=false;
+    for (let i=0;i<s.pts.length;i+=4){
+      const x=cx-R+s.pts[i].x*k, y=cy-R+s.pts[i].y*k;
+      if (!pen){ ctx.moveTo(x,y); pen=true; }
+      else {
+        const px=cx-R+s.pts[i-4].x*k, py=cy-R+s.pts[i-4].y*k;
+        if (Math.abs(x-px)>R || Math.abs(y-py)>R) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+    }
+    ctx.strokeStyle = s.isPlayer ? '#fff' : s.color;
+    ctx.lineWidth = Math.max(1.2, Math.min(6, 1.2+Math.sqrt(s.score)/18));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+requestAnimationFrame(step);
+</script>
+</body>
+</html>
