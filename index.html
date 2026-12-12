@@ -48,9 +48,22 @@ const orbs = [];
 for (let i=0;i<2600;i++) orbs.push({x: Math.random()*S, y: Math.random()*S, r: 3+Math.random()*4,
   color: COLORS[(Math.random()*COLORS.length)|0]});
 
-let mouse = null, boosting = false;
-addEventListener('pointermove', e => { mouse = {x:e.clientX, y:e.clientY}; });
-addEventListener('pointerdown', e => { if (e.target.id !== 'boost') mouse = {x:e.clientX, y:e.clientY}; });
+let mouse = null, boosting = false, joy = null;
+cv.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') mouse = {x:e.clientX, y:e.clientY};
+  else if (!joy) joy = {id:e.pointerId, ox:e.clientX, oy:e.clientY, x:e.clientX, y:e.clientY};
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse'){ mouse = {x:e.clientX, y:e.clientY}; return; }
+  if (joy && e.pointerId === joy.id){
+    joy.x = e.clientX; joy.y = e.clientY;
+    const dx = joy.x-joy.ox, dy = joy.y-joy.oy, len = Math.hypot(dx,dy);
+    if (len > 70){ joy.ox = joy.x - dx/len*70; joy.oy = joy.y - dy/len*70; }
+  }
+});
+function endPointer(e){ if (joy && e.pointerId === joy.id) joy = null; }
+addEventListener('pointerup', endPointer);
+addEventListener('pointercancel', endPointer);
 const bb = document.getElementById('boost');
 bb.addEventListener('pointerdown', e => { boosting = true; e.preventDefault(); });
 addEventListener('pointerup', () => boosting = false);
@@ -105,7 +118,13 @@ function step(now){
   for (const s of snakes){
     if (!s.alive) continue;
     if (s.isPlayer){
-      if (mouse) s.targetAng = Math.atan2(mouse.y - H/2, mouse.x - W/2);
+      if (joy){
+        const jdx = joy.x-joy.ox, jdy = joy.y-joy.oy;
+        if (jdx*jdx + jdy*jdy > 14*14) s.targetAng = Math.atan2(jdy, jdx);
+      } else if (mouse){
+        const pdx = mouse.x-W/2, pdy = mouse.y-H/2;
+        if (pdx*pdx + pdy*pdy > 30*30) s.targetAng = Math.atan2(pdy, pdx);
+      }
       s.boost = boosting;
     } else aiThink(s, dt);
     turnToward(s, s.targetAng, dt * 5.7);
@@ -184,6 +203,13 @@ function draw(){
     ctx.fillStyle = s.isPlayer ? '#ffd75e' : 'rgba(20,30,50,0.75)';
     ctx.font = '12px sans-serif'; ctx.textAlign='center';
     ctx.fillText(s.name, hx, hy - r - 6);
+  }
+  if (joy){
+    const dx = joy.x-joy.ox, dy = joy.y-joy.oy, len = Math.hypot(dx,dy)||1, cl = Math.min(len,52);
+    const kx = joy.ox + dx/len*cl, ky = joy.oy + dy/len*cl;
+    ctx.beginPath(); ctx.arc(joy.ox,joy.oy,52,0,6.29); ctx.fillStyle='rgba(255,255,255,0.10)'; ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(kx,ky,24,0,6.29); ctx.fillStyle='rgba(255,255,255,0.38)'; ctx.fill();
   }
   // scope: square world
   const R=76, cx=R+14, cy=H-R-88, k=(R*2)/S;
